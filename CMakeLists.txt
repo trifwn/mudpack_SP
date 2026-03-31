@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.15)
 project(mudpack LANGUAGES Fortran VERSION 1.0.0)
 
 enable_language(Fortran)
@@ -6,24 +6,22 @@ enable_language(Fortran)
 # Configure compiler-specific flags
 if(CMAKE_Fortran_COMPILER_ID MATCHES "GNU")
     # GNU Fortran compiler flags
-    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} \
-        -O3 \
-        -fbounds-check \
-        -finit-real=inf \
-        -ffpe-trap=invalid,zero \
-        -fdefault-real-8"
-    )
+    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -fdefault-real-8 -fPIC")
+    set(CMAKE_Fortran_FLAGS_RELEASE "-O3" CACHE STRING "" FORCE)
+    set(CMAKE_Fortran_FLAGS_DEBUG "-O0 -g -fbounds-check -finit-real=inf -ffpe-trap=invalid,zero" CACHE STRING "" FORCE)
 elseif(CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
     # Intel Fortran compiler flags
-    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} \
-        -O3 \
-        -check bounds \
-        -fpe0 \
-        -real-size 64"
-    )
+    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -real-size 64 -fPIC")
+    set(CMAKE_Fortran_FLAGS_RELEASE "-O3")
+    set(CMAKE_Fortran_FLAGS_DEBUG "-O0 -g -check bounds -fpe0")
 else()
     message(WARNING "Unsupported Fortran compiler: ${CMAKE_Fortran_COMPILER_ID}. Using default flags.")
-    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -O3")
+    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -O3 -fPIC")
+endif()
+
+# Default to Release build type
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
 endif()
 
 # Create the library target
@@ -42,6 +40,9 @@ add_library(mudpack_sp SHARED
         # Main modules
         src/mud3sp.f90
         src/mudcom.f90
+
+        # C API wrapper
+        src/mud3sp_c_api.f90
 )
 
 target_include_directories(mudpack_sp PUBLIC
@@ -71,6 +72,22 @@ install(TARGETS mudpack_sp EXPORT mudpack_sp-targets
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/include/mudpack_sp.mod 
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/include/mudpack_sp.mod
         OPTIONAL DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
+
+# Install shared library into the Python package directory (for scikit-build-core)
+if(DEFINED SKBUILD)
+    install(TARGETS mudpack_sp
+            LIBRARY DESTINATION mudpack_sp
+            RUNTIME DESTINATION mudpack_sp
+    )
+endif()
+
+# ---- Tests ----
+enable_testing()
+
+add_executable(tmud3sp tests/tmud3sp.f90)
+target_link_libraries(tmud3sp PRIVATE mudpack_sp)
+target_include_directories(tmud3sp PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/include)
+add_test(NAME mud3sp_poisson_test COMMAND tmud3sp)

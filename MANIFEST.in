@@ -1,0 +1,7 @@
+include CMakeLists.txt
+include README.md
+include LICENSE
+recursive-include src *.f90
+recursive-include cmake *
+recursive-include python *.py
+recursive-include tests *.f90

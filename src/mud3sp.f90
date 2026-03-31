@@ -706,6 +706,10 @@ SUBROUTINE dismd3sp(Nx, Ny, Nz, Cofx, Cofy, Cofz, bndyc, cfx, cfy, cfz, Ier)
 ! End of declarations rewritten by SPAG
 !
 !
+!     initialize error flag (no error)
+!
+   Ier = 0
+!
 !     set current grid increments
 !
    dlx = (Xb - Xa)/(Nx - 1)

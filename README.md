@@ -13,22 +13,27 @@ This repository provides a **clean Fortran 90** refactoring of the **SP (Separab
 * Modern naming conventions and consistent formatting
 * Modular code layout for easier maintenance and extension
 * No changes to underlying algorithms; numerical results are identical to the original
+* **C API wrapper** via `iso_c_binding` for cross-language interoperability
+* **Python package** (`mudpack-sp`) with high-level API
 
 ### Repository Contents
 
 ```
 src/            # Fortran 90 source files for SP routines
-tests/          # Not Ported yet
-build/          # Build scripts and Makefile
+tests/          # Fortran and Python test programs
+python/         # Python package (mudpack_sp)
+cmake/          # CMake config files
+pyproject.toml  # Python packaging configuration
 README.md       # This file
 ```
 
 ### Prerequisites
 
 * A Fortran 90–compatible compiler (e.g., gfortran, ifort)
-* GNU Make (or compatible build tool)
+* CMake 3.15+
+* Python 3.9+ with NumPy (for Python API)
 
-### Building
+### Building (Fortran)
 
 ```bash
 mkdir -p build && cd build
@@ -36,28 +41,77 @@ cmake ..
 make
 ```
 
-### Usage
-
-After building, link the compiled library into your application:
-
-```fortran
-use mudpack_sp
-! ... call solver routines as documented in the module interfaces
-```
-
-### Testing
-
-Run the provided test suite to verify correctness:
+### Testing (Fortran)
 
 ```bash
 cd build
-make test
+ctest --output-on-failure
 ```
-## Importing MUDPACK into Your Project
+
+### Python Installation
+
+Install directly from source (requires a Fortran compiler):
+
+```bash
+pip install .
+```
+
+### Python Usage
+
+```python
+import numpy as np
+from mudpack_sp import solve_3d_separable
+
+# Solve the 3D Poisson equation: pxx + pyy + pzz = rhs
+# on the unit cube [0,1]^3 with Dirichlet boundary conditions
+
+# Coefficient functions (Laplacian: cxx=cyy=czz=1, no first-order terms)
+def cofx(x): return (1.0, 0.0, 0.0)  # (cxx, cx, cex)
+def cofy(y): return (1.0, 0.0, 0.0)  # (cyy, cy, cey)
+def cofz(z): return (1.0, 0.0, 0.0)  # (czz, cz, cez)
+
+# Grid: 33x33x33 (must satisfy n = p * 2^(e-1) + 1)
+nx = ny = nz = 33
+x = np.linspace(0, 1, nx)
+y = np.linspace(0, 1, ny)
+z = np.linspace(0, 1, nz)
+X, Y, Z = np.meshgrid(x, y, z, indexing='ij')
+
+# Right-hand side and boundary values
+rhs = -3 * np.pi**2 * np.sin(np.pi*X) * np.sin(np.pi*Y) * np.sin(np.pi*Z)
+phi = np.zeros((nx, ny, nz))  # Set Dirichlet BCs on boundaries
+
+solution = solve_3d_separable(
+    rhs=rhs,
+    domain=(0.0, 1.0, 0.0, 1.0, 0.0, 1.0),
+    cofx=cofx, cofy=cofy, cofz=cofz,
+    boundary_conditions=(1, 1, 1, 1, 1, 1),  # Dirichlet on all faces
+    phi=phi,
+)
+```
+
+### Python Testing
+
+```bash
+pip install pytest
+pytest tests/test_mud3sp.py -v
+```
+
+### Publishing to PyPI
+
+The package uses `scikit-build-core` for building Fortran extensions:
+
+```bash
+pip install build
+python -m build
+twine upload dist/*
+```
+
+For binary wheels, use [cibuildwheel](https://cibuildwheel.readthedocs.io/) in CI/CD.
+
+## Importing MUDPACK into Your Fortran/CMake Project
 
 ### Using FetchContent (CMake 3.11+)
-
-MUDPACK can be easily integrated into your CMake project using FetchContent:
 
 ```cmake
 cmake_minimum_required(VERSION 3.11)
@@ -65,33 +119,19 @@ project(YourProject)
 
 include(FetchContent)
 
-# Declare the dependency
 FetchContent_Declare(mudpack_sp
     GIT_REPOSITORY https://github.com/trifwn/mudpack_sp
-    GIT_TAG main  # or specify a version tag/commit
+    GIT_TAG main
     TLS_VERIFY true
 )
 
-# Option 1: Using FetchContent_MakeAvailable (CMake 3.14+)
 FetchContent_MakeAvailable(mudpack_sp)
 
-# Option 2: Manual approach (CMake 3.11+)
-# FetchContent_GetProperties(mudpack_sp)
-# if(NOT mudpack_sp_POPULATED)
-#     FetchContent_Populate(mudpack_sp)
-#     add_subdirectory(${mudpack_sp_SOURCE_DIR} ${mudpack_sp_BINARY_DIR} EXCLUDE_FROM_ALL)
-# endif()
-
-# Your target
-add_executable(your_program main.cpp)
-
-# Link against MUDPACK
+add_executable(your_program main.f90)
 target_link_libraries(your_program PRIVATE mudpack_sp)
 ```
 
 ### Using find_package (for installed MUDPACK)
-
-If MUDPACK is installed on your system:
 
 ```cmake
 cmake_minimum_required(VERSION 3.10)
@@ -99,13 +139,13 @@ project(YourProject)
 
 find_package(mudpack_sp REQUIRED)
 
-add_executable(your_program main.cpp)
+add_executable(your_program main.f90)
 target_link_libraries(your_program PRIVATE mudpack::mudpack_sp)
 ```
 
 ### Requirements
-- CMake 3.11+ (for FetchContent)
-- A Fortran compiler
+- CMake 3.15+ (for FetchContent: 3.11+)
+- A Fortran compiler (gfortran, ifort, or ifx)
 
 ### License
 
